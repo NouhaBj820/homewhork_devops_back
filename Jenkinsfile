@@ -34,11 +34,44 @@ pipeline {
             }
         }
 
+        stage('Analyse SonarQube') {
+            steps {
+                dir('backend') {
+                    withSonarQubeEnv(
+                        installationName: 'SonarQube',
+                        credentialsId: 'sonarqube-token'
+                    ) {
+                        sh '''
+                            set +x
+                            mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+                              -Dsonar.projectKey=gestion-projets-backend \
+                              -Dsonar.token="$SONAR_AUTH_TOKEN"
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 10, unit: 'MINUTES') {
+                    script {
+                        def resultat = waitForQualityGate()
+
+                        if (resultat.status != 'OK') {
+                            error "Quality Gate refuse : ${resultat.status}"
+                        }
+                    }
+                }
+            }
+        }
+
         stage('Creer le livrable') {
             steps {
                 dir('backend') {
                     sh 'mvn -B package -DskipTests'
                 }
+
                 archiveArtifacts artifacts: 'backend/target/*.jar',
                                  fingerprint: true
             }
