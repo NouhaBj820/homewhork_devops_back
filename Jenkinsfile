@@ -83,12 +83,11 @@ pipeline {
             }
         }
 
-        stage('Push Docker Hub') {
+                stage('Push Docker Hub') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-credentials',
-                    usernameVariable: 'DOCKERHUB_USER',
-                    passwordVariable: 'DOCKERHUB_TOKEN'
+                withCredentials([string(
+                    credentialsId: 'dockerhub-pat',
+                    variable: 'DOCKERHUB_PAT'
                 )]) {
                     sh '''
                         set +x
@@ -97,10 +96,13 @@ pipeline {
                         export DOCKER_CONFIG="$(mktemp -d)"
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
 
-                        printf '%s\\n' "$DOCKERHUB_TOKEN" |
-                            docker login -u "$DOCKERHUB_USER" --password-stdin
+                        printf '%s' "$DOCKERHUB_PAT" |
+                            docker login docker.io \
+                              --username nouhabenjannet \
+                              --password-stdin
 
-                        image="$DOCKERHUB_USER/gestion-projets-back:$BUILD_NUMBER"
+                        image="nouhabenjannet/gestion-projets-back:$BUILD_NUMBER"
+
                         docker tag "gestion-projets-back:$BUILD_NUMBER" "$image"
                         docker push "$image"
                     '''
