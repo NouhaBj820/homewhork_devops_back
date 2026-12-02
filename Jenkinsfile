@@ -44,7 +44,7 @@ pipeline {
                         sh '''
                             set +x
                             mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                              -Dsonar.projectKey=gestion-projets-backend \
+                              -Dsonar.projectKey=Gestion-Projets-Backend \
                               -Dsonar.token="$SONAR_AUTH_TOKEN"
                         '''
                     }
