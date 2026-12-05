@@ -6,8 +6,8 @@ pipeline {
     }
 
     tools {
-        jdk 'NOM_OUTIL_JDK'
-        maven 'NOM_OUTIL_MAVEN'
+        jdk 'JAVA_HOME'
+        maven 'M2_HOME'
     }
 
     triggers {
@@ -16,8 +16,8 @@ pipeline {
 
     environment {
         SONAR_HOST_URL = 'http://localhost:9000'
-        SONAR_PROJECT_KEY = 'TA_CLE_PROJET'
-        DOCKER_IMAGE = 'TON_COMPTE_DOCKERHUB/gestion-projets-back'
+        SONAR_PROJECT_KEY = 'Gestion-Projets-Backend'
+        DOCKER_IMAGE = 'nouhabenjannet/gestion-projets-back'
     }
 
     stages {
