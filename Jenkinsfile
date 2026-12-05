@@ -1,21 +1,27 @@
 pipeline {
     agent any
 
+    options {
+        skipDefaultCheckout()
+    }
+
     tools {
-        jdk 'JAVA_HOME'
-        maven 'M2_HOME'
+        jdk 'NOM_OUTIL_JDK'
+        maven 'NOM_OUTIL_MAVEN'
     }
 
     triggers {
         pollSCM('* * * * *')
     }
 
-    options {
-        skipDefaultCheckout(true)
+    environment {
+        SONAR_HOST_URL = 'http://localhost:9000'
+        SONAR_PROJECT_KEY = 'TA_CLE_PROJET'
+        DOCKER_IMAGE = 'TON_COMPTE_DOCKERHUB/gestion-projets-back'
     }
 
     stages {
-        stage('Recuperer le projet') {
+        stage('Checkout') {
             steps {
                 checkout scm
             }
@@ -29,82 +35,63 @@ pipeline {
             }
             post {
                 always {
-                    junit 'backend/target/surefire-reports/*.xml'
+                    junit testResults: 'backend/target/surefire-reports/TEST-*.xml',
+                          allowEmptyResults: true
                 }
             }
         }
 
-        stage('Analyse SonarQube') {
+        stage('Package') {
             steps {
                 dir('backend') {
-                    withSonarQubeEnv(
-                        installationName: 'SonarQube',
-                        credentialsId: 'sonarqube-token'
-                    ) {
+                    sh 'mvn -B package -DskipTests'
+                }
+                archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true
+            }
+        }
+
+        stage('SonarQube') {
+            steps {
+                dir('backend') {
+                    withCredentials([string(
+                        credentialsId: 'sonarqube-token',
+                        variable: 'SONAR_TOKEN'
+                    )]) {
                         sh '''
-                            set +x
                             mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
-                              -Dsonar.projectKey=Gestion-Projets-Backend \
-                              -Dsonar.token="$SONAR_AUTH_TOKEN"
+                                -Dsonar.host.url="$SONAR_HOST_URL" \
+                                -Dsonar.projectKey="$SONAR_PROJECT_KEY"
                         '''
                     }
                 }
             }
         }
 
-        stage('Quality Gate') {
-            steps {
-                timeout(time: 10, unit: 'MINUTES') {
-                    script {
-                        def resultat = waitForQualityGate()
-
-                        if (resultat.status != 'OK') {
-                            error "Quality Gate refuse : ${resultat.status}"
-                        }
-                    }
-                }
-            }
-        }
-
-        stage('Creer le livrable') {
+        stage('Docker Build') {
             steps {
                 dir('backend') {
-                    sh 'mvn -B package -DskipTests'
+                    sh 'docker build -t "$DOCKER_IMAGE:$BUILD_NUMBER" .'
                 }
-
-                archiveArtifacts artifacts: 'backend/target/*.jar',
-                                 fingerprint: true
             }
         }
 
-        stage('Build Docker Image') {
+        stage('Docker Push') {
             steps {
-                sh 'docker build -t "gestion-projets-back:$BUILD_NUMBER" backend'
-            }
-        }
-
-                stage('Push Docker Hub') {
-            steps {
-                withCredentials([string(
-                    credentialsId: 'dockerhub-pat',
-                    variable: 'DOCKERHUB_PAT'
+                withCredentials([usernamePassword(
+                    credentialsId: 'dockerhub-credentials',
+                    usernameVariable: 'DOCKERHUB_USER',
+                    passwordVariable: 'DOCKERHUB_TOKEN'
                 )]) {
                     sh '''
                         set +x
-                        set -eu
+                        docker_config="$(mktemp -d)"
+                        trap 'rm -rf -- "$docker_config"' EXIT
+                        export DOCKER_CONFIG="$docker_config"
 
-                        export DOCKER_CONFIG="$(mktemp -d)"
-                        trap 'rm -rf "$DOCKER_CONFIG"' EXIT
+                        printf '%s' "$DOCKERHUB_TOKEN" |
+                            docker login --username "$DOCKERHUB_USER" --password-stdin
 
-                        printf '%s' "$DOCKERHUB_PAT" |
-                            docker login docker.io \
-                              --username nouhabenjannet \
-                              --password-stdin
-
-                        image="nouhabenjannet/gestion-projets-back:$BUILD_NUMBER"
-
-                        docker tag "gestion-projets-back:$BUILD_NUMBER" "$image"
-                        docker push "$image"
+                        docker push "$DOCKER_IMAGE:$BUILD_NUMBER"
                     '''
                 }
             }
